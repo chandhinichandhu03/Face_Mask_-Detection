@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Analysis - MaskGuard AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <style>
+        .upload-layout {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1200px;
+            margin: 5rem auto 2rem auto;
+            padding: 0 2rem;
+        }
+        .upload-box {
+            border: 2px dashed rgba(255, 255, 255, 0.15);
+            background: rgba(0,0,0,0.15);
+            border-radius: 20px;
+            padding: 3rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .upload-box:hover {
+            border-color: var(--primary-color);
+            background: rgba(79, 70, 229, 0.05);
+        }
+        .analysis-panel {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            text-align: left;
+        }
+        .result-viewer {
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            aspect-ratio: 16/9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 1.5rem;
+            position: relative;
+        }
+        .result-viewer img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        .ocr-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1rem;
+            margin-top: 1rem;
+        }
+        .ocr-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+            font-size: 0.875rem;
+        }
+        .ocr-item:last-child {
+            margin-bottom: 0;
+        }
+        .ocr-label {
+            color: var(--text-muted);
+        }
+        .ocr-val {
+            font-weight: 600;
+        }
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            background: rgba(0, 0, 0, 0.20);
+            padding: 0.25rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            width: fit-content;
+        }
+        .tab-item {
+            padding: 0.5rem 1.25rem;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.85rem;
+        }
+        .tab-item.active {
+            background: var(--primary-color);
+            color: white;
+        }
+    </style>
+</head>
+<body style="justify-content: flex-start; padding-top: 0;">
+
+    <nav style="position: fixed; top: 0; width: 100%; padding: 1rem 4rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); background: rgba(15,23,42,0.8); backdrop-filter: blur(10px); z-index: 100;">
+        <h1 style="margin: 0; font-size: 1.25rem;"><a href="{{ url_for('dashboard') }}" style="text-decoration: none; color: inherit;">MaskGuard AI</a></h1>
+        <div style="display: flex; align-items: center; gap: 1.5rem;">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Dashboard</a>
+            <a href="/history" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">History</a>
+            {% if session.get('role') == 'Admin' %}
+            <a href="/admin" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Admin Panel</a>
+            {% endif %}
+            <span style="color: var(--text-muted);">Welcome, <strong style="color: white;">{{ username }}</strong></span>
+            <a href="{{ url_for('logout') }}" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Logout</a>
+        </div>
+    </nav>
+
+    <div class="upload-layout">
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <h2 style="font-size: 1.75rem; text-align: left; margin: 0;">Compliance Media Analyzer</h2>
+            
+            {% if result_image %}
+            <div class="result-viewer">
+                <img src="{{ result_image }}" id="processedImage">
+                <div class="status-badge status-online">PROCESSED</div>
+            </div>
+            {% else %}
+            <div class="result-viewer" id="emptyViewer">
+                <p style="color: var(--text-muted);">No active scan results. Upload media or capture below.</p>
+            </div>
+            {% endif %}
+
+            <!-- TABS MIGRATION -->
+            <div class="tabs">
+                <button type="button" class="tab-item active" id="tabUploadBtn" onclick="switchMethod('upload')">File Upload</button>
+                <button type="button" class="tab-item" id="tabWebcamBtn" onclick="switchMethod('webcam')">Webcam Capture</button>
+            </div>
+
+            <form action="/upload" method="POST" enctype="multipart/form-data" id="uploadForm">
+                <input type="file" id="mediaFile" name="file" accept="image/*,video/*" style="display: none;" onchange="fileSelected(this)">
+
+                <!-- Method 1: File selector -->
+                <label for="mediaFile" id="uploadArea" style="display: block; width: 100%;">
+                    <div class="upload-box" id="dropArea">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-color); margin-bottom: 1rem;">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Drag & Drop Safety Media File</h3>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.5rem;">Supports JPEG, PNG, MP4, and AVI files. Max file size: 25MB.</p>
+                        <span class="btn btn-secondary" style="width: auto; display: inline-block;">Browse Files</span>
+                    </div>
+                </label>
+
+                <!-- Method 2: Webcam view -->
+                <div class="webcam-container" id="webcamArea" style="display: none; aspect-ratio: 16/9; margin-bottom: 1.5rem;">
+                    <video id="webcamVideo" autoplay muted style="width: 100%; height: 100%; object-fit: cover;"></video>
+                    <div class="status-badge" id="webcamStatus">Camera Offline</div>
+                </div>
+
+                <div id="fileInfo" style="text-align: left; margin-top: 1rem; display: none;">
+                    <p style="margin: 0; color: white;">Selected: <strong id="fileName">None</strong></p>
+                    <button type="submit" class="btn" style="margin-top: 1rem; background: var(--success-color);">Run Model Diagnostics</button>
+                </div>
+
+                <button type="button" class="btn" id="runWebcamBtn" style="display: none; background: var(--success-color);" onclick="submitWebcamCapture()">Capture & Run Diagnostics</button>
+            </form>
+        </div>
+
+        <aside class="analysis-panel">
+            <h3 style="font-size: 1.1rem; margin-bottom: 1.25rem;">Diagnostics Report</h3>
+
+            {% if stats %}
+            <div class="stat-card" style="margin-bottom: 1rem; border-color: rgba(255,255,255,0.05);">
+                <div class="stat-label">Total Faces Detected</div>
+                <div class="stat-value">{{ stats.faces }}</div>
+            </div>
+            
+            <div class="stat-card" style="margin-bottom: 1rem; border-color: rgba(255,255,255,0.05);">
+                <div class="stat-label">Safety Compliance Status</div>
+                <div class="stat-value" style="color: {% if stats.violations > 0 %}var(--error-color){% else %}var(--success-color){% endif %};">
+                    {% if stats.violations > 0 %}Violations Identified{% else %}Compliant{% endif %}
+                </div>
+            </div>
+
+            <div style="margin-top: 1.5rem;">
+                <h4 style="font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.75rem;">Detection Summary</h4>
+                <div class="ocr-item">
+                    <span class="ocr-label">Masked Faces</span>
+                    <span class="ocr-val" style="color: var(--success-color);">{{ stats.masked }}</span>
+                </div>
+                <div class="ocr-item">
+                    <span class="ocr-label">Improper Mask</span>
+                    <span class="ocr-val" style="color: #f59e0b;">{{ stats.improper }}</span>
+                </div>
+                <div class="ocr-item">
+                    <span class="ocr-label">No Mask</span>
+                    <span class="ocr-val" style="color: var(--error-color);">{{ stats.unmasked }}</span>
+                </div>
+                <div class="ocr-item" style="border-top: 1px solid var(--border-color); padding-top: 0.5rem; margin-top: 0.5rem;">
+                    <span class="ocr-label">Helmets</span>
+                    <span class="ocr-val">{{ stats.helmets }}</span>
+                </div>
+                <div class="ocr-item">
+                    <span class="ocr-label">Gloves (Pairs)</span>
+                    <span class="ocr-val">{{ stats.gloves }}</span>
+                </div>
+            </div>
+
+            <!-- ID OCR PANEL -->
+            {% if ocr_data %}
+            <div style="margin-top: 1.5rem;">
+                <h4 style="font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;">OCR ID Card Scanning</h4>
+                <div class="ocr-card">
+                    <div class="ocr-item">
+                        <span class="ocr-label">Subject Name</span>
+                        <span class="ocr-val">{{ ocr_data.name }}</span>
+                    </div>
+                    <div class="ocr-item">
+                        <span class="ocr-label">ID Number</span>
+                        <span class="ocr-val" style="font-family: monospace;">{{ ocr_data.id_no }}</span>
+                    </div>
+                    <div class="ocr-item">
+                        <span class="ocr-label">Department</span>
+                        <span class="ocr-val">{{ ocr_data.dept }}</span>
+                    </div>
+                    <div class="ocr-item">
+                        <span class="ocr-label">Role Classification</span>
+                        <span class="ocr-val">{{ ocr_data.role }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% else %}
+            <p style="color: var(--text-muted); font-size: 0.875rem;">Upload safety surveillance frames to output diagnostics metrics.</p>
+            {% endif %}
+        </aside>
+    </div>
+
+    <script>
+        let activeStream = null;
+
+        function fileSelected(input) {
+            if (input.files && input.files[0]) {
+                document.getElementById('fileName').innerText = input.files[0].name;
+                document.getElementById('fileInfo').style.display = 'block';
+                document.getElementById('dropArea').style.borderColor = 'var(--primary-color)';
+            }
+        }
+
+        // Switch between File upload and Webcam snapshot capture
+        async function switchMethod(method) {
+            document.querySelectorAll('.tab-item').forEach(btn => btn.classList.remove('active'));
+            
+            if (method === 'upload') {
+                document.getElementById('tabUploadBtn').classList.add('active');
+                document.getElementById('uploadArea').style.display = 'block';
+                document.getElementById('webcamArea').style.display = 'none';
+                document.getElementById('runWebcamBtn').style.display = 'none';
+                
+                stopWebcam();
+            } else {
+                document.getElementById('tabWebcamBtn').classList.add('active');
+                document.getElementById('uploadArea').style.display = 'none';
+                document.getElementById('webcamArea').style.display = 'flex';
+                document.getElementById('runWebcamBtn').style.display = 'block';
+                document.getElementById('fileInfo').style.display = 'none';
+                document.getElementById('mediaFile').value = ""; // clear file input
+                
+                await startWebcam();
+            }
+        }
+
+        async function startWebcam() {
+            const video = document.getElementById('webcamVideo');
+            const status = document.getElementById('webcamStatus');
+            try {
+                activeStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = activeStream;
+                status.innerText = "Camera Online";
+                status.classList.add('status-online');
+                status.classList.remove('status-offline');
+            } catch (err) {
+                console.error("Error accessing webcam:", err);
+                status.innerText = "Access Denied";
+                status.classList.add('status-offline');
+                status.classList.remove('status-online');
+            }
+        }
+
+        function stopWebcam() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(track => track.stop());
+                activeStream = null;
+            }
+            const status = document.getElementById('webcamStatus');
+            if (status) {
+                status.innerText = "Camera Offline";
+                status.classList.remove('status-online');
+            }
+        }
+
+        window.onbeforeunload = stopWebcam;
+
+        // Capture webcam image as File and submit form
+        function submitWebcamCapture() {
+            const video = document.getElementById('webcamVideo');
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            canvas.toBlob((blob) => {
+                const file = new File([blob], "webcam_capture.jpg", { type: "image/jpeg" });
+                const container = new DataTransfer();
+                container.items.add(file);
+                
+                const mediaFileInput = document.getElementById('mediaFile');
+                mediaFileInput.files = container.files;
+                
+                stopWebcam();
+                document.getElementById('uploadForm').submit();
+            }, 'image/jpeg');
+        }
+
+        // Drag & Drop utilities
+        const dropArea = document.getElementById('dropArea');
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropArea.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropArea.style.borderColor = 'var(--primary-color)';
+                dropArea.style.background = 'rgba(79, 70, 229, 0.05)';
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                if (eventName === 'dragleave') {
+                    dropArea.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+                    dropArea.style.background = 'rgba(0,0,0,0.15)';
+                }
+            }, false);
+        });
+
+        dropArea.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            document.getElementById('mediaFile').files = files;
+            fileSelected(document.getElementById('mediaFile'));
+        }, false);
+    </script>
+</body>
+</html>

@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Surveillance Dashboard - MaskGuard AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .audio-control-bar {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-top: 1rem;
+            padding: 0.75rem 1rem;
+            background: rgba(255,255,255,0.02);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+        }
+        .charts-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        .chart-container {
+            background: rgba(0,0,0,0.2);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1rem;
+            height: 220px;
+        }
+    </style>
+</head>
+<body style="justify-content: flex-start; padding-top: 0;">
+
+    <nav style="position: fixed; top: 0; width: 100%; padding: 1rem 4rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); background: rgba(15,23,42,0.8); backdrop-filter: blur(10px); z-index: 100;">
+        <h1 style="margin: 0; font-size: 1.25rem;"><a href="{{ url_for('dashboard') }}" style="text-decoration: none; color: inherit;">MaskGuard AI</a></h1>
+        <div style="display: flex; align-items: center; gap: 1.5rem;">
+            <a href="/upload" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Upload</a>
+            <a href="/history" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">History & Reports</a>
+            {% if role == 'Admin' %}
+            <a href="/admin" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Admin Panel</a>
+            {% endif %}
+            <span style="color: var(--text-muted);">Welcome, <strong style="color: white;">{{ username }}</strong></span>
+            <a href="{{ url_for('logout') }}" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Logout</a>
+        </div>
+    </nav>
+
+    <div class="dashboard-container">
+        <!-- Main Feed Column -->
+        <div class="main-feed">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 style="font-size: 1.25rem; margin: 0;">Active CCTV Feed</h2>
+                <div style="display: flex; gap: 0.75rem; align-items: center;">
+                    <label for="cameraSelect" style="font-size: 0.75rem; margin: 0; text-transform: uppercase;">Source:</label>
+                    <select id="cameraSelect" onchange="changeCamera(this.value)" style="width: auto; padding: 0.4rem 1rem; font-size: 0.875rem;">
+                        {% for cam in cameras %}
+                        <option value="{{ cam.id }}">{{ cam.name }}</option>
+                        {% else %}
+                        <option value="0">Default Webcam</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="webcam-container" style="aspect-ratio: 16/9;">
+                {% if cameras %}
+                <img id="feed" src="{{ url_for('video_feed', cam_id=cameras[0].id) }}" style="width: 100%; height: 100%; object-fit: cover;" onerror="handleFeedError()">
+                {% else %}
+                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; color: var(--text-muted);">
+                    No active cameras. Register feeds in the Admin Panel.
+                </div>
+                {% endif %}
+                <div class="status-badge status-online" id="liveBadge">LIVE</div>
+            </div>
+
+            <div class="audio-control-bar">
+                <span style="font-size: 0.85rem; color: var(--text-muted);">Real-time voice synthesis warnings:</span>
+                <label class="toggle-switch" style="transform: scale(0.85);">
+                    <input type="checkbox" id="voiceAlertToggle" checked>
+                    <span class="slider"></span>
+                </label>
+                <span style="font-size: 0.8rem;" id="voiceStatusLabel">Online</span>
+            </div>
+
+            <!-- Dashboard Analytics Camera Feeds 2 and 3 -->
+            <div class="charts-row">
+                <div class="webcam-container" style="aspect-ratio: 16/9; margin-bottom: 0;">
+                    {% if cameras|length > 1 %}
+                    <img id="feed2" src="{{ url_for('video_feed', cam_id=cameras[1].id) }}" style="width: 100%; height: 100%; object-fit: cover;" onerror="handleFeedError2()">
+                    {% else %}
+                    <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; color: var(--text-muted);">
+                        Feed 2 Offline
+                    </div>
+                    {% endif %}
+                    <div class="status-badge status-online" id="liveBadge2">LIVE</div>
+                </div>
+                <div class="webcam-container" style="aspect-ratio: 16/9; margin-bottom: 0;">
+                    {% if cameras|length > 2 %}
+                    <img id="feed3" src="{{ url_for('video_feed', cam_id=cameras[2].id) }}" style="width: 100%; height: 100%; object-fit: cover;" onerror="handleFeedError3()">
+                    {% else %}
+                    <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; color: var(--text-muted);">
+                        Feed 3 Offline
+                    </div>
+                    {% endif %}
+                    <div class="status-badge status-online" id="liveBadge3">LIVE</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics Right Column -->
+        <div class="stats-panel">
+            <div class="stat-card">
+                <div class="stat-label">Safety Compliance</div>
+                <div class="stat-value" id="complianceVal" style="color: var(--success-color);">100%</div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-label">People Count</div>
+                <div class="stat-value" id="facesVal">0</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Room Occupancy</div>
+                <div class="stat-value" id="occupancyVal" style="font-size: 1.25rem; color: var(--success-color);">Safe</div>
+            </div>
+
+            <div class="stat-card" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; background: rgba(0,0,0,0.15);">
+                <div>
+                    <div class="stat-label">Masked</div>
+                    <div class="stat-value" id="maskedVal" style="font-size: 1.25rem; color: var(--success-color);">0</div>
+                </div>
+                <div>
+                    <div class="stat-label">No Mask</div>
+                    <div class="stat-value" id="unmaskedVal" style="font-size: 1.25rem; color: var(--error-color);">0</div>
+                </div>
+                <div style="grid-column: span 2; border-top: 1px solid var(--border-color); padding-top: 0.5rem; margin-top: 0.25rem;">
+                    <div class="stat-label">Improper Mask</div>
+                    <div class="stat-value" id="improperVal" style="font-size: 1.25rem; color: var(--warning-color);">0</div>
+                </div>
+            </div>
+
+            <div style="margin-top: 1rem; padding: 1.25rem; background: rgba(79, 70, 229, 0.08); border-radius: 16px; border: 1px solid rgba(79, 70, 229, 0.15); text-align: left;">
+                <h4 style="font-size: 0.85rem; text-transform: uppercase; color: #818cf8; margin-bottom: 0.5rem; font-weight: 700;">System Broadcast</h4>
+                <p style="margin: 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.4;">Webcam feeds are evaluated locally. Snapshots are stored immediately on violation.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Chatbot RAG Widget -->
+    <div class="chatbot-bubble" onclick="toggleChatbot()">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+    </div>
+
+    <div class="chatbot-window" id="chatWindow">
+        <div class="chat-header">
+            <h3 style="font-size: 0.95rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem;">
+                <span style="width: 8px; height: 8px; background: var(--success-color); border-radius: 50%;"></span>
+                Local Security Assistant
+            </h3>
+            <button onclick="toggleChatbot()" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem;">&times;</button>
+        </div>
+        <div class="chat-messages" id="chatMsgs">
+            <div class="chat-bubble bot">
+                Hello! I am your offline RAG Security Assistant. I can search database tables to answer your queries about safety logs, check-ins, or settings. 
+                <br><br>
+                Try asking me: <strong>"show recent violations"</strong> or <strong>"what is the compliance rate?"</strong>.
+            </div>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="chatInput" placeholder="Ask chatbot..." onkeypress="handleChatKey(event)">
+            <button class="btn" onclick="sendChat()" style="margin: 0;">Send</button>
+        </div>
+    </div>
+
+    <script>
+        let lastSpeechTime = 0;
+
+        function changeCamera(camId) {
+            console.log("Switching camera feed to ID:", camId);
+            const feed = document.getElementById('feed');
+            if (feed) {
+                feed.src = "/video_feed/" + camId;
+            }
+        }
+
+        function handleFeedError() {
+            const liveBadge = document.getElementById('liveBadge');
+            if (liveBadge) {
+                liveBadge.innerText = "OFFLINE";
+                liveBadge.className = "status-badge status-offline";
+            }
+        }
+
+        // Live stats auto-polling
+        async function fetchStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+                
+                document.getElementById('facesVal').innerText = data.faces;
+                document.getElementById('maskedVal').innerText = data.masked;
+                document.getElementById('unmaskedVal').innerText = data.unmasked;
+                document.getElementById('improperVal').innerText = data.improper;
+                document.getElementById('complianceVal').innerText = data.compliance + "%";
+                
+                const complianceVal = document.getElementById('complianceVal');
+                if (data.compliance > 80) {
+                    complianceVal.style.color = "var(--success-color)";
+                } else if (data.compliance > 50) {
+                    complianceVal.style.color = "var(--warning-color)";
+                } else {
+                    complianceVal.style.color = "var(--error-color)";
+                }
+
+                const occupancyVal = document.getElementById('occupancyVal');
+                occupancyVal.innerText = data.occupancy;
+                if (data.occupancy === 'Safe') {
+                    occupancyVal.style.color = "var(--success-color)";
+                } else if (data.occupancy === 'Moderate') {
+                    occupancyVal.style.color = "var(--warning-color)";
+                } else {
+                    occupancyVal.style.color = "var(--error-color)";
+                }
+
+                // Check violations for Audio warnings (Web Speech Synthesis)
+                const voiceAlertChecked = document.getElementById('voiceAlertToggle').checked;
+                if (voiceAlertChecked && (data.unmasked > 0 || data.improper > 0)) {
+                    let now = Date.now();
+                    // Throttle warnings to once every 12 seconds to prevent endless audio loop
+                    if (now - lastSpeechTime > 12000) {
+                        lastSpeechTime = now;
+                        speakAlert();
+                    }
+                }
+
+                // Update charts live
+                updateCharts(data);
+            } catch (err) {
+                console.error("Error fetching stats:", err);
+            }
+        }
+
+        setInterval(fetchStats, 2000);
+
+        function speakAlert() {
+            if ('speechSynthesis' in window) {
+                const msg = new SpeechSynthesisUtterance("Warning. Safety violation detected. Please wear your mask properly.");
+                msg.rate = 0.95;
+                window.speechSynthesis.speak(msg);
+            }
+        }
+
+        // RAG Chatbot toggle controls
+        function toggleChatbot() {
+            const chatWin = document.getElementById('chatWindow');
+            chatWin.classList.toggle('active');
+            if (chatWin.classList.contains('active')) {
+                document.getElementById('chatInput').focus();
+            }
+        }
+
+        async function sendChat() {
+            const input = document.getElementById('chatInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            input.value = "";
+            appendMessage(msg, 'user');
+
+            // Send query to local RAG server endpoint
+            try {
+                const response = await fetch('/api/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: msg })
+                });
+                const data = await response.json();
+                
+                // Markdown formatting (simple replacement for HTML presentation)
+                let formatted = data.response
+                    .replace(/\n/g, '<br>')
+                    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                    .replace(/### (.*?)(<br>|$)/g, '<h4 style="margin: 0.5rem 0; color: #818cf8;">$1</h4>')
+                    .replace(/`(.*?)`/g, '<code style="background:rgba(255,255,255,0.1);padding:0.1rem 0.3rem;border-radius:4px;">$1</code>');
+                
+                appendMessage(formatted, 'bot');
+            } catch (err) {
+                console.error(err);
+                appendMessage("Error communicating with safety assistant.", 'bot');
+            }
+        }
+
+        function handleChatKey(e) {
+            if (e.key === 'Enter') {
+                sendChat();
+            }
+        }
+
+        function appendMessage(text, sender) {
+            const chatMsgs = document.getElementById('chatMsgs');
+            const bubble = document.createElement('div');
+            bubble.className = `chat-bubble ${sender}`;
+            bubble.innerHTML = text;
+            chatMsgs.appendChild(bubble);
+            chatMsgs.scrollTop = chatMsgs.scrollHeight;
+        }
+
+        // Feed Error handlers for secondary feeds
+        function handleFeedError2() {
+            const liveBadge = document.getElementById('liveBadge2');
+            if (liveBadge) {
+                liveBadge.innerText = "OFFLINE";
+                liveBadge.className = "status-badge status-offline";
+            }
+        }
+
+        function handleFeedError3() {
+            const liveBadge = document.getElementById('liveBadge3');
+            if (liveBadge) {
+                liveBadge.innerText = "OFFLINE";
+                liveBadge.className = "status-badge status-offline";
+            }
+        }
+
+        // Charts configuration (optional fallback)
+        let lineChartInstance = null;
+        let pieChartInstance = null;
+
+        function initCharts() {
+            const lineCanvas = document.getElementById('lineChart');
+            if (lineCanvas) {
+                const ctxLine = lineCanvas.getContext('2d');
+                lineChartInstance = new Chart(ctxLine, {
+                    type: 'line',
+                    data: {
+                        labels: ['18:00', '18:10', '18:20', '18:30', '18:40', '18:50', '19:00'],
+                        datasets: [{
+                            label: 'Compliance Trend (%)',
+                            data: [95, 92, 88, 96, 100, 94, 98],
+                            borderColor: '#4f46e5',
+                            backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: { min: 40, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                        },
+                        plugins: { legend: { labels: { color: '#94a3b8' } } }
+                    }
+                });
+            }
+
+            const pieCanvas = document.getElementById('pieChart');
+            if (pieCanvas) {
+                const ctxPie = pieCanvas.getContext('2d');
+                pieChartInstance = new Chart(ctxPie, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Masked', 'No Mask', 'Improper'],
+                        datasets: [{
+                            data: [1, 0, 0],
+                            backgroundColor: ['#10b981', '#ef4444', '#f59e0b'],
+                            borderColor: 'transparent'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'right', labels: { color: '#94a3b8' } } }
+                    }
+                });
+            }
+        }
+
+        function updateCharts(data) {
+            if (pieChartInstance) {
+                // Update pie chart distributions
+                pieChartInstance.data.datasets[0].data = [data.masked, data.unmasked, data.improper];
+                pieChartInstance.update();
+            }
+            if (lineChartInstance) {
+                // Add timestamp and compliance value periodically
+                let labels = lineChartInstance.data.labels;
+                let dataset = lineChartInstance.data.datasets[0].data;
+                
+                if (labels.length > 8) {
+                    labels.shift();
+                    dataset.shift();
+                }
+                
+                labels.push(data.timestamp);
+                dataset.push(data.compliance);
+                lineChartInstance.update();
+            }
+        }
+
+        window.onload = initCharts;
+    </script>
+</body>
+</html>

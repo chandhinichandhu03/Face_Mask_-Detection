@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - MaskGuard AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <style>
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 0.25rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+        .tab-item {
+            flex: 1;
+            padding: 0.5rem;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.85rem;
+        }
+        .tab-item.active {
+            background: var(--primary-color);
+            color: white;
+        }
+        .login-form-panel {
+            display: none;
+        }
+        .login-form-panel.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>MaskGuard AI</h1>
+        <p>Security Surveillance Portal</p>
+
+        {% with messages = get_flashed_messages() %}
+        {% if messages %}
+        <div class="alerts">
+            {% for message in messages %}
+            <div class="alert" style="background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.2); color: var(--error-color);">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <div class="tabs">
+            <button class="tab-item active" onclick="switchLoginMethod('face')">Face Login</button>
+            <button class="tab-item" onclick="switchLoginMethod('pass')">Password Login</button>
+        </div>
+
+        <!-- Biometric Face Login -->
+        <div id="method-face" class="login-form-panel active">
+            <div class="webcam-container">
+                <video id="video" autoplay muted></video>
+                <div class="status-badge" id="cameraStatus">Camera Offline</div>
+            </div>
+            <div id="loginStatus" style="margin-bottom: 1rem; font-weight: 500; font-size: 0.875rem;">Position your face in the frame...</div>
+            <button type="button" class="btn" id="loginBtn">Start Face Recognition</button>
+        </div>
+
+        <!-- Username/Password Login -->
+        <div id="method-pass" class="login-form-panel">
+            <form action="/" method="POST" style="text-align: left;">
+                <div class="input-group">
+                    <label for="username">Username / Email</label>
+                    <input type="text" id="username" name="username" placeholder="Enter username" required>
+                </div>
+                <div class="input-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" placeholder="Enter password" required>
+                </div>
+                <button type="submit" class="btn" style="margin-top: 1rem;">Authenticate</button>
+            </form>
+        </div>
+
+        <p style="margin-top: 1.5rem; font-size: 0.85rem;">New officer? <a href="{{ url_for('register') }}" style="color: #818cf8; font-weight: 600; text-decoration: none;">Register profile</a></p>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const loginBtn = document.getElementById('loginBtn');
+        const loginStatus = document.getElementById('loginStatus');
+        const cameraStatus = document.getElementById('cameraStatus');
+
+        let isScanning = false;
+        let activeStream = null;
+
+        // Access Webcam
+        async function startWebcam() {
+            try {
+                activeStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = activeStream;
+                cameraStatus.innerText = "Camera Online";
+                cameraStatus.classList.add('status-online');
+                cameraStatus.classList.remove('status-offline');
+            } catch (err) {
+                console.error("Error accessing webcam: ", err);
+                cameraStatus.innerText = "Access Denied";
+                cameraStatus.classList.add('status-offline');
+                cameraStatus.classList.remove('status-online');
+            }
+        }
+
+        function stopWebcam() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(track => track.stop());
+                activeStream = null;
+            }
+            cameraStatus.innerText = "Camera Offline";
+            cameraStatus.classList.remove('status-online');
+        }
+
+        // Initialize camera on load (as Face Login is active)
+        startWebcam();
+
+        window.onbeforeunload = stopWebcam;
+
+        loginBtn.addEventListener('click', () => {
+            if (isScanning) return;
+            isScanning = true;
+            loginBtn.innerText = "Scanning Face...";
+            loginBtn.disabled = true;
+            scanFace();
+        });
+
+        async function scanFace() {
+            if (!isScanning) return;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataUrl = canvas.toDataURL('image/jpeg');
+
+            try {
+                const encResponse = await fetch('/get_encoding', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: dataUrl })
+                });
+
+                const encResult = await encResponse.json();
+
+                if (encResult.success) {
+                    const loginResponse = await fetch('/login_face', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ encoding: encResult.encoding })
+                    });
+
+                    const loginResult = await loginResponse.json();
+
+                    if (loginResult.success) {
+                        loginStatus.innerText = "Access Granted! Redirecting...";
+                        loginStatus.style.color = "var(--success-color)";
+                        stopWebcam();
+                        setTimeout(() => {
+                            window.location.href = loginResult.redirect;
+                        }, 1000);
+                    } else {
+                        loginStatus.innerText = "Face mismatch or unauthorized. Retrying...";
+                        loginStatus.style.color = "var(--error-color)";
+                        setTimeout(scanFace, 2000);
+                    }
+                } else {
+                    loginStatus.innerText = "No face detected. Please adjust position.";
+                    loginStatus.style.color = "var(--error-color)";
+                    setTimeout(scanFace, 2000);
+                }
+            } catch (err) {
+                console.error("Fetch error: ", err);
+                loginStatus.innerText = "Connection error. Retrying...";
+                setTimeout(scanFace, 2000);
+            }
+        }
+
+        function switchLoginMethod(method) {
+            document.querySelectorAll('.tab-item').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.login-form-panel').forEach(p => p.classList.remove('active'));
+
+            if (method === 'face') {
+                document.querySelector('.tab-item:nth-child(1)').classList.add('active');
+                document.getElementById('method-face').classList.add('active');
+                startWebcam();
+            } else {
+                document.querySelector('.tab-item:nth-child(2)').classList.add('active');
+                document.getElementById('method-pass').classList.add('active');
+                stopWebcam();
+                isScanning = false;
+                loginBtn.innerText = "Start Face Recognition";
+                loginBtn.disabled = false;
+                loginStatus.innerText = "Position your face in the frame...";
+                loginStatus.style.color = "inherit";
+            }
+        }
+    </script>
+</body>
+</html>

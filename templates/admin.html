@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - MaskGuard AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <style>
+        .admin-layout {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1200px;
+            margin: 5rem auto 2rem auto;
+            padding: 0 2rem;
+        }
+        .admin-sidebar {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 1.5rem;
+            height: fit-content;
+            backdrop-filter: blur(12px);
+        }
+        .sidebar-menu {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .menu-item button {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            text-align: left;
+            font-size: 0.95rem;
+            font-weight: 500;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .menu-item button:hover, .menu-item.active button {
+            color: white;
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .menu-item.active button {
+            background: var(--primary-color);
+        }
+        .admin-content {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 2rem;
+            backdrop-filter: blur(12px);
+            min-height: 500px;
+        }
+        .admin-section {
+            display: none;
+        }
+        .admin-section.active {
+            display: block;
+        }
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 26px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.2);
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider {
+            background-color: var(--success-color);
+        }
+        input:checked + .slider:before {
+            transform: translateX(24px);
+        }
+        .setting-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .setting-item:last-child {
+            border-bottom: none;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            text-align: left;
+        }
+        th, td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th {
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+        }
+        tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .badge {
+            padding: 0.25rem 0.5rem;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .badge-admin { background: rgba(79, 70, 229, 0.2); color: #818cf8; }
+        .badge-user { background: rgba(255, 255, 255, 0.1); color: var(--text-muted); }
+        .badge-active { background: rgba(16, 185, 129, 0.2); color: var(--success-color); }
+        .badge-inactive { background: rgba(239, 68, 68, 0.2); color: var(--error-color); }
+    </style>
+</head>
+<body style="justify-content: flex-start; padding-top: 0;">
+
+    <nav style="position: fixed; top: 0; width: 100%; padding: 1rem 4rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); background: rgba(15,23,42,0.8); backdrop-filter: blur(10px); z-index: 100;">
+        <h1 style="margin: 0; font-size: 1.25rem;"><a href="{{ url_for('dashboard') }}" style="text-decoration: none; color: inherit;">MaskGuard AI</a></h1>
+        <div style="display: flex; align-items: center; gap: 1.5rem;">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Dashboard</a>
+            <a href="/history" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">History</a>
+            <a href="/upload" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Upload</a>
+            <span style="color: var(--text-muted);">Welcome, <strong style="color: white;">{{ username }}</strong></span>
+            <a href="{{ url_for('logout') }}" class="btn btn-secondary" style="margin: 0; padding: 0.5rem 1rem; font-size: 0.875rem;">Logout</a>
+        </div>
+    </nav>
+
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <h3 style="margin-bottom: 1.5rem; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);">Admin Panel</h3>
+            <ul class="sidebar-menu">
+                <li class="menu-item active" id="tab-settings-btn"><button onclick="switchTab('settings')">System Settings</button></li>
+                <li class="menu-item" id="tab-cameras-btn"><button onclick="switchTab('cameras')">CCTV Feeds</button></li>
+                <li class="menu-item" id="tab-users-btn"><button onclick="switchTab('users')">User Accounts</button></li>
+                <li class="menu-item" id="tab-audits-btn"><button onclick="switchTab('audits')">Audit Logs</button></li>
+                <li class="menu-item" id="tab-backup-btn"><button onclick="switchTab('backup')">Backup & Restore</button></li>
+            </ul>
+        </aside>
+
+        <main class="admin-content">
+            <!-- FLASH MESSAGES -->
+            {% with messages = get_flashed_messages() %}
+            {% if messages %}
+            <div class="alerts" style="margin-bottom: 1.5rem;">
+                {% for message in messages %}
+                <div class="alert" style="background: rgba(79, 70, 229, 0.1); border-color: rgba(79, 70, 229, 0.2); color: #818cf8;">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            <!-- SYSTEM SETTINGS SECTION -->
+            <section class="admin-section active" id="sec-settings">
+                <h2 style="margin-bottom: 1.5rem; font-size: 1.5rem;">System Configuration</h2>
+                <form action="/admin/settings" method="POST" style="text-align: left;">
+                    <div class="input-group">
+                        <label for="conf_thresh">AI Face Mask Confidence Threshold: <span id="thresh-val" style="color: var(--primary-color); font-weight: 700;">{{ settings.confidence_threshold }}</span>%</label>
+                        <input type="range" id="conf_thresh" name="confidence_threshold" min="30" max="99" value="{{ settings.confidence_threshold }}" oninput="document.getElementById('thresh-val').innerText = this.value" style="background: rgba(255,255,255,0.1); padding: 0.25rem 0;">
+                    </div>
+                    
+                    <div style="margin-top: 2rem;">
+                        <h3 style="margin-bottom: 1rem; font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">Safety Protocols & Alerts</h3>
+                        
+                        <div class="setting-item">
+                            <div>
+                                <h4 style="font-size: 0.95rem; margin-bottom: 0.25rem;">Real-time Audio Warnings</h4>
+                                <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Play audio prompt in the browser when a violation occurs.</p>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" name="audio_warnings" {% if settings.audio_warnings_enabled %}checked{% endif %}>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        
+                        <div class="setting-item">
+                            <div>
+                                <h4 style="font-size: 0.95rem; margin-bottom: 0.25rem;">PPE & Safety Gear Detection</h4>
+                                <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Enable detection of helmets, gloves, and safety vests alongside face masks.</p>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" name="object_detection" {% if settings.object_detection_enabled %}checked{% endif %}>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="setting-item">
+                            <div>
+                                <h4 style="font-size: 0.95rem; margin-bottom: 0.25rem;">Email Alert Notifications</h4>
+                                <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Send safety violation alerts to the configured administration email.</p>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" name="email_alerts" {% if settings.email_alerts_enabled %}checked{% endif %}>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="setting-item">
+                            <div>
+                                <h4 style="font-size: 0.95rem; margin-bottom: 0.25rem;">SMS Alert Notifications (Optional)</h4>
+                                <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Send instant cellular SMS messages to security personnel.</p>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" name="sms_alerts" {% if settings.sms_alerts_enabled %}checked{% endif %}>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-row" style="margin-top: 1.5rem;">
+                        <div class="input-group">
+                            <label for="alert_email">Alert Recipient Email</label>
+                            <input type="email" id="alert_email" name="alert_email" value="{{ settings.alert_email_address or '' }}" placeholder="security@company.com">
+                        </div>
+                        <div class="input-group">
+                            <label for="alert_phone">Alert Recipient Phone Number</label>
+                            <input type="text" id="alert_phone" name="alert_phone" value="{{ settings.alert_phone_number or '' }}" placeholder="+1234567890">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn" style="margin-top: 1rem;">Save Configurations</button>
+                </form>
+            </section>
+
+            <!-- CCTV CAMERAS SECTION -->
+            <section class="admin-section" id="sec-cameras">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                    <h2 style="font-size: 1.5rem; margin: 0;">Camera Stream Management</h2>
+                    <button class="btn" style="width: auto; margin: 0; padding: 0.5rem 1rem;" onclick="showAddCamModal()">Add Camera Feed</button>
+                </div>
+
+                <div id="addCamForm" style="display: none; padding: 1.5rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); border-radius: 12px; margin-bottom: 1.5rem; text-align: left;">
+                    <h3 style="font-size: 1rem; margin-bottom: 1rem;">Configure New Camera Feed</h3>
+                    <form action="/admin/cameras/add" method="POST">
+                        <div class="form-row">
+                            <div class="input-group">
+                                <label for="cam_name">Camera Description Name</label>
+                                <input type="text" id="cam_name" name="name" placeholder="e.g. Entrance Gate A" required>
+                            </div>
+                            <div class="input-group">
+                                <label for="cam_source">Source (Webcam Index or Video URL/Path)</label>
+                                <input type="text" id="cam_source" name="source" placeholder="e.g. 0, 1, or path/to/video.mp4" required>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                            <button type="button" class="btn btn-secondary" style="width: auto; margin: 0; padding: 0.5rem 1rem;" onclick="showAddCamModal(false)">Cancel</button>
+                            <button type="submit" class="btn" style="width: auto; margin: 0; padding: 0.5rem 1rem; background: var(--success-color);">Register Feed</button>
+                        </div>
+                    </form>
+                </div>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Camera ID</th>
+                            <th>Description</th>
+                            <th>Connection Source</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cam in cameras %}
+                        <tr>
+                            <td>#{{ cam.id }}</td>
+                            <td><strong>{{ cam.name }}</strong></td>
+                            <td style="font-family: monospace;">{{ cam.source }}</td>
+                            <td><span class="badge {% if cam.status == 'Active' %}badge-active{% else %}badge-inactive{% endif %}">{{ cam.status }}</span></td>
+                            <td>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <form action="/admin/cameras/toggle/{{ cam.id }}" method="POST" style="margin: 0;">
+                                        <button type="submit" class="btn btn-secondary" style="width: auto; margin: 0; padding: 0.25rem 0.5rem; font-size: 0.75rem;">Toggle</button>
+                                    </form>
+                                    <form action="/admin/cameras/delete/{{ cam.id }}" method="POST" style="margin: 0;" onsubmit="return confirm('Remove this camera feed?');">
+                                        <button type="submit" class="btn" style="width: auto; margin: 0; padding: 0.25rem 0.5rem; font-size: 0.75rem; background: var(--error-color);">Remove</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- USER ACCOUNTS SECTION -->
+            <section class="admin-section" id="sec-users">
+                <h2 style="margin-bottom: 1.5rem; font-size: 1.5rem;">Registered User Directory</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>User ID</th>
+                            <th>Username</th>
+                            <th>Security Role</th>
+                            <th>Registered Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user in users %}
+                        <tr>
+                            <td>#{{ user.id }}</td>
+                            <td><strong>{{ user.username }}</strong></td>
+                            <td><span class="badge {% if user.role == 'Admin' %}badge-admin{% else %}badge-user{% endif %}">{{ user.role }}</span></td>
+                            <td>{{ user.created_at.strftime('%Y-%m-%d %H:%M') if user.created_at else 'Legacy User' }}</td>
+                            <td>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <form action="/admin/users/promote/{{ user.id }}" method="POST" style="margin: 0;">
+                                        <button type="submit" class="btn btn-secondary" style="width: auto; margin: 0; padding: 0.25rem 0.5rem; font-size: 0.75rem;">Change Role</button>
+                                    </form>
+                                    <form action="/admin/users/delete/{{ user.id }}" method="POST" style="margin: 0;" onsubmit="return confirm('Delete this user? This cannot be undone.');">
+                                        <button type="submit" class="btn" style="width: auto; margin: 0; padding: 0.25rem 0.5rem; font-size: 0.75rem; background: var(--error-color);">Delete</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- AUDIT LOGS SECTION -->
+            <section class="admin-section" id="sec-audits">
+                <h2 style="margin-bottom: 1.5rem; font-size: 1.5rem;">System Activity Audits</h2>
+                <div style="max-height: 450px; overflow-y: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Operator</th>
+                                <th>Performed Action</th>
+                                <th>Client IP</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for audit in audits %}
+                            <tr>
+                                <td style="font-size: 0.8rem; color: var(--text-muted);">{{ audit.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                                <td><strong>{{ audit.username }}</strong></td>
+                                <td style="font-size: 0.875rem;">{{ audit.action }}</td>
+                                <td style="font-family: monospace; font-size: 0.8rem;">{{ audit.ip_address }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- BACKUP & RESTORE SECTION -->
+            <section class="admin-section" id="sec-backup">
+                <h2 style="margin-bottom: 1.5rem; font-size: 1.5rem;">Database Maintenance</h2>
+                
+                <div style="text-align: left; margin-bottom: 2rem; padding: 1.5rem; background: rgba(0,0,0,0.15); border: 1px solid var(--border-color); border-radius: 16px;">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Export Data Backup</h3>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem;">Download a copy of the current SQLite database containing users, logs, and settings.</p>
+                    <a href="/admin/backup" class="btn" style="display: inline-block; width: auto; background: var(--primary-color); text-decoration: none; text-align: center; padding: 0.75rem 1.5rem;">Download DB Backup</a>
+                </div>
+
+                <div style="text-align: left; padding: 1.5rem; background: rgba(0,0,0,0.15); border: 1px solid var(--border-color); border-radius: 16px;">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Restore Data Backup</h3>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem;">Restore settings, logs, and registered profiles from a previously downloaded database file.</p>
+                    <form action="/admin/restore" method="POST" enctype="multipart/form-data">
+                        <div class="input-group">
+                            <input type="file" name="backup_file" accept=".db" required style="padding: 0.5rem 0; border: none; background: transparent;">
+                        </div>
+                        <button type="submit" class="btn" style="width: auto; background: var(--success-color); margin-top: 1rem;" onclick="return confirm('Restoring will overwrite current data. Continue?');">Upload & Restore Database</button>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        function switchTab(tabId) {
+            // Hide all sections
+            document.querySelectorAll('.admin-section').forEach(sec => sec.classList.remove('active'));
+            // Deactivate all buttons
+            document.querySelectorAll('.sidebar-menu .menu-item').forEach(btn => btn.classList.remove('active'));
+            
+            // Show target section and activate target button
+            document.getElementById('sec-' + tabId).classList.add('active');
+            document.getElementById('tab-' + tabId + '-btn').classList.add('active');
+
+            // Store current tab in URL hash for persistence on refresh
+            window.location.hash = tabId;
+        }
+
+        function showAddCamModal(show = true) {
+            document.getElementById('addCamForm').style.display = show ? 'block' : 'none';
+        }
+
+        // Keep active tab on refresh
+        window.addEventListener('DOMContentLoaded', () => {
+            const hash = window.location.hash.substring(1);
+            if (hash && ['settings', 'cameras', 'users', 'audits', 'backup'].includes(hash)) {
+                switchTab(hash);
+            }
+        });
+    </script>
+</body>
+</html>

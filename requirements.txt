@@ -1,0 +1,9 @@
+flask
+opencv-python
+tensorflow
+numpy
+face-recognition
+Flask-SQLAlchemy
+Pillow
+imutils
+fpdf2
