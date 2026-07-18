@@ -78,3 +78,13 @@ For testing and system administration, use the following preset credentials:
 
 ---
 *Created by Antigravity AI*
+
+
+run  code in terminal
+
+python -m venv venv
+venv\Scripts\activate
+pip install --upgrade pip
+pip install -r requirements.txt
+python train_mask_detector.py
+python app.py

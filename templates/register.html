@@ -47,9 +47,12 @@
 
             <input type="hidden" id="face_encoding" name="face_encoding">
 
-            <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
-                <button type="button" class="btn btn-secondary" id="captureBtn" style="margin: 0; flex: 1;">Scan Biometrics</button>
-                <button type="submit" class="btn" id="submitBtn" disabled style="margin: 0; flex: 1;">Register</button>
+            <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem;">
+                <div style="display: flex; gap: 1rem;">
+                    <button type="button" class="btn btn-secondary" id="captureBtn" style="margin: 0; flex: 1;">Scan Biometrics</button>
+                    <button type="submit" class="btn" id="submitBtn" disabled style="margin: 0; flex: 1;">Register</button>
+                </div>
+                <button type="button" class="btn btn-secondary" id="skipBiometricBtn" style="margin: 0; width: 100%; background: transparent; border: 1px dashed var(--border-color); color: #94a3b8;">Skip Biometric Scan (Password Only)</button>
             </div>
         </form>
 
@@ -131,6 +134,17 @@
                 captureBtn.disabled = false;
             }
         });
+
+        const skipBiometricBtn = document.getElementById('skipBiometricBtn');
+        if (skipBiometricBtn) {
+            skipBiometricBtn.addEventListener('click', () => {
+                faceEncodingInput.value = "";
+                captureBtn.innerText = "Biometrics Skipped";
+                captureBtn.style.background = "rgba(255, 255, 255, 0.1)";
+                captureBtn.style.color = "#94a3b8";
+                submitBtn.disabled = false;
+            });
+        }
     </script>
 </body>
 </html>

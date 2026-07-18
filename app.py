@@ -225,6 +225,20 @@ def detect_safety_gear_hsv(frame, face_box):
 
 # Process detection overlay
 def process_frame(frame, camera_name="Surveillance Feed"):
+    if frame is None:
+        return None, 0, 0, 0, 0, 0, 0, "Safe", []
+
+    # Ensure frame is standard 8-bit 3-channel BGR
+    if len(frame.shape) == 2:
+        frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR)
+    elif len(frame.shape) == 3 and frame.shape[2] == 4:
+        frame = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+    elif len(frame.shape) == 3 and frame.shape[2] == 1:
+        frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR)
+    
+    if frame.dtype != np.uint8:
+        frame = frame.astype(np.uint8)
+
     settings = AppSettings.query.first()
     thresh = settings.confidence_threshold if settings else 50
     obj_detect_on = settings.object_detection_enabled if settings else True
